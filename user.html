@@ -1,0 +1,130 @@
+{% extends 'base.html' %}{% block title %}FacilityQueue{% endblock %}{% block content %}
+<section class="hero"><div><div class="eyebrow">SHARED FACILITY MANAGEMENT</div><h1>Gunakan fasilitas,<br><span>tanpa ribet.</span></h1><p>Cek kapasitas orang yang tersedia, antrean FIFO, dan jadwal booking fleksibel dalam satu tempat.</p></div><div class="hero-art"><div class="hero-orbit orbit-one"></div><div class="hero-orbit orbit-two"></div><div class="hero-icon">⌂</div><span class="hero-chip">QUEUE · BOOKING · USE</span></div></section>
+<section class="section-heading" id="fasilitas"><div><div class="eyebrow">DAFTAR FASILITAS</div><h2>Fasilitas</h2><p>Kapasitas dihitung berdasarkan jumlah orang. Beberapa kelompok dapat memakai fasilitas bersamaan selama kapasitas mencukupi.</p></div><span class="count-pill">{{ facilities|length }} fasilitas aktif</span></section>
+<section class="facility-grid">
+{% for f in facilities %}
+<article class="facility-card">
+  <div class="facility-visual visual-{{ loop.index0 % 4 }}"><span class="visual-symbol">{% if 'laundry' in f.category|lower %}◉{% elif 'belajar' in f.category|lower or 'study' in f.name|lower %}▤{% elif 'meeting' in f.name|lower %}⌑{% else %}⌂{% endif %}</span><span class="visual-category">{{ f.category }}</span><span class="facility-id">F{{ '%02d'|format(f.facility_id) }} · Maks {{ f.max_capacity }} org</span></div>
+  <div class="facility-content">
+    <div class="facility-title-row">
+      <div>
+        <h3>{{ f.name }}</h3>
+        <p>Kapasitas {{ f.max_capacity }} orang · Maks. {{ f.max_duration_mins }} menit</p>
+      </div>
+      {% if f.available_capacity == 0 %}
+        <span class="status busy">Penuh ({{ f.current_people }}/{{ f.max_capacity }})</span>
+      {% elif f.current_people > 0 %}
+        <span class="status partial">Sisa {{ f.available_capacity }}/{{ f.max_capacity }} org</span>
+      {% else %}
+        <span class="status available">Tersedia ({{ f.max_capacity }} org)</span>
+      {% endif %}
+    </div>
+
+    {% if f.active_sessions %}
+      <div class="info-line">
+        <span class="info-label">Sedang digunakan ({{ f.current_people }}/{{ f.max_capacity }} orang)</span>
+        {% for s in f.active_sessions %}
+          <div class="active-group-item">
+            <strong>{{ s.user_name }} ({{ s.group_size }} org) · Kamar {{ s.room_number }}</strong>
+            <small>Jadwal: {{ s.start_time[11:16] }}–{{ s.end_time[11:16] }}</small>
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="info-line">
+        <span class="info-label">Kondisi saat ini</span>
+        <strong>Kosong · {{ f.max_capacity }} dari {{ f.max_capacity }} orang tersedia</strong>
+        <small>Dapat langsung digunakan jika tidak terhalang jadwal lain.</small>
+      </div>
+    {% endif %}
+
+    <div class="mini-section">
+      <div class="mini-heading"><strong>Antrean FIFO</strong><span>{{ f.queue|length }} kelompok</span></div>
+      {% if f.queue %}
+        <ol class="queue-list">
+          {% for q in f.queue[:3] %}
+            <li>
+              <span class="queue-number">{{ q.position }}</span>
+              <span>{{ q.user_name }} ({{ q.group_size }} org) <small>· Kamar {{ q.room_number }}</small></span>
+              <small>{% if q.scheduled_start %}{{ q.scheduled_start[11:16] }}–{{ q.scheduled_end[11:16] }}{% else %}{{ q.duration_mins }} mnt{% endif %}</small>
+              <form class="inline-form" method="post" action="{{ url_for('user_cancel_queue', queue_id=q.queue_id) }}" onsubmit="return confirm('Batalkan antrean atas nama {{ q.user_name }}?')">
+                <button class="tiny-cancel-btn" type="submit" title="Batalkan antrean">×</button>
+              </form>
+            </li>
+          {% endfor %}
+        </ol>
+        {% if f.queue|length > 3 %}<div class="muted-note">+ {{ f.queue|length - 3 }} kelompok lainnya</div>{% endif %}
+      {% else %}
+        <div class="empty-inline">Belum ada antrean.</div>
+      {% endif %}
+    </div>
+
+    <div class="mini-section booking-preview">
+      <div class="mini-heading"><strong>Booking terjadwal</strong><span>{{ f.bookings|length }} jadwal</span></div>
+      {% if f.bookings %}
+        {% for b in f.bookings[:2] %}
+          <div class="booking-row">
+            <div><strong>{{ b.user_name }} ({{ b.group_size }} org)</strong><small>Kamar {{ b.room_number }}</small></div>
+            <div class="booking-time">{{ b.start_time|replace('T',' ') }}–{{ b.end_time[11:16] }}<small>{{ b.status|replace('_',' ')|title }}</small></div>
+          </div>
+        {% endfor %}
+      {% else %}
+        <div class="empty-inline">Belum ada booking mendatang.</div>
+      {% endif %}
+    </div>
+
+    <button class="choose-facility" type="button" data-facility="{{ f.facility_id }}">Pilih untuk pendaftaran <span>↗</span></button>
+  </div>
+</article>
+{% else %}<div class="empty-state">Belum ada fasilitas aktif. Tambahkan di DAFTAR_FASILITAS pada app.py.</div>{% endfor %}
+</section>
+
+<section class="section-heading registration-heading" id="pendaftaran"><div><div class="eyebrow">FORM PENDAFTARAN</div><h2>Pendaftaran</h2><p>Satu formulir untuk penggunaan langsung maupun booking sesuai jumlah anggota kelompok.</p></div></section>
+<section class="registration-layout">
+  <div class="registration-intro">
+    <div class="register-symbol">＋</div>
+    <h3>Mulai dari sini.</h3>
+    <p>Satu kelompok mendapatkan satu pendaftaran. Jika kapasitas saat ini belum mencukupi untuk seluruh anggota kelompok, Anda dapat masuk antrean FIFO atau memilih Booking.</p>
+    <div class="step-line"><span>01</span> Pilih mode pendaftaran</div>
+    <div class="step-line"><span>02</span> Isi jumlah orang & durasi</div>
+    <div class="step-line"><span>03</span> Kirim pendaftaran</div>
+  </div>
+  <form class="register-form" method="post" action="{{ url_for('register') }}">
+    <div class="form-title"><div><div class="eyebrow">DETAIL PENGGUNAAN</div><h3>Pendaftaran kelompok</h3></div><span class="secure-label">● Langsung pakai</span></div>
+    <div class="form-grid">
+      <label>Nama penanggung jawab<input name="user_name" required placeholder="Masukkan nama"></label>
+      <label>Nomor kamar<input name="room_number" required placeholder="Contoh: A-203"></label>
+    </div>
+    <div class="form-grid">
+      <label>Fasilitas yang dipilih
+        <select name="facility_id" id="facility-select" required>
+          <option value="">Pilih fasilitas</option>
+          {% for f in facilities %}
+            <option value="{{ f.facility_id }}" data-max-capacity="{{ f.max_capacity }}" data-available-capacity="{{ f.available_capacity }}" data-max-duration="{{ f.max_duration_mins }}" data-queue-count="{{ f.queue|length }}">
+              {{ f.name }} · {{ f.category }} (Sisa {{ f.available_capacity }}/{{ f.max_capacity }} org · Maks {{ f.max_duration_mins }} mnt)
+            </option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Jumlah anggota kelompok (orang)
+        <input type="number" name="group_size" id="group-size" min="1" value="1" required placeholder="Jumlah orang">
+      </label>
+    </div>
+    <div class="mode-picker">
+      <label class="mode-option selected"><input type="radio" name="mode" value="use_now" checked><span class="mode-icon">↗</span><span><strong>Use Now</strong><small>Langsung mulai jika kapasitas cukup, atau masuk antrean FIFO.</small></span></label>
+      <label class="mode-option"><input type="radio" name="mode" value="booking"><span class="mode-icon">▦</span><span><strong>Booking</strong><small>Jadwalkan tanggal dan jam mulai fleksibel.</small></span></label>
+    </div>
+    <div class="form-grid">
+      <label>Durasi penggunaan (menit)
+        <input type="number" name="duration_mins" id="duration-mins" list="duration-presets" min="1" value="60" required placeholder="Bebas (menit)">
+        <datalist id="duration-presets">
+          <option value="15"><option value="30"><option value="45"><option value="60"><option value="90"><option value="120"><option value="180">
+        </datalist>
+      </label>
+      <label id="booking-time-field" class="hidden">Waktu mulai booking<input type="datetime-local" name="start_time" id="start-time"></label>
+    </div>
+    <div class="form-hint" id="mode-hint">Jika kapasitas tersedia, penggunaan langsung dimulai. Jika kapasitas tidak cukup, Anda akan masuk antrean FIFO atau dapat memilih Booking.</div>
+    <button class="primary-button submit-button" type="submit">Kirim pendaftaran <span>→</span></button>
+  </form>
+</section>
+{% endblock %}
